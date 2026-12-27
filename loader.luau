@@ -1,4 +1,4 @@
--- Loader: keep bloxfruits.luau and projectslayers.luau in your executor's workspace folder
+-- Loader: runs the scripts from the workspace folder or from github.com/MC7DZ/script
 if not game:IsLoaded() then game.Loaded:Wait() end
 local HttpService = game:GetService("HttpService")
 local genv = (getgenv and getgenv()) or _G
@@ -78,9 +78,22 @@ local function addBack(s)
     return false
 end
 
+-- Uses the workspace file if there is one, otherwise downloads it from GitHub
+local BASE = "https://raw.githubusercontent.com/MC7DZ/script/main/"
+
+local function getSource(file)
+    if isfile and isfile(file) then return readfile(file) end
+    local ok, body = pcall(function() return game:HttpGet(BASE .. file) end)
+    if ok and body ~= "" and not body:match("^404") then return body end
+    warn("[Loader] Could not download " .. BASE .. file .. ": " .. tostring(body))
+    return nil
+end
+
 local function run(s)
-    if not (isfile and isfile(s.file)) then status.Text = "Missing file: " .. s.file return end
-    local chunk, err = loadstring(readfile(s.file))
+    status.Text = "Loading " .. s.name .. "..."
+    local source = getSource(s.file)
+    if not source then status.Text = "Not found locally or on GitHub: " .. s.file return end
+    local chunk, err = loadstring(source)
     if not chunk then status.Text = "Error, see F9" warn(err) return end
     cleanAll()
     gui.Enabled = false
