@@ -6,6 +6,7 @@ local UIS = game:GetService("UserInputService")
 local StarterGui = game:GetService("StarterGui")
 local Lighting = game:GetService("Lighting")
 local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
 local LP = Players.LocalPlayer
 local genv = (getgenv and getgenv()) or _G
 if genv.__PS2Cleanup then pcall(genv.__PS2Cleanup) end
@@ -32,14 +33,28 @@ local function make(class, parent, props, radius)
     if radius then Instance.new("UICorner", o).CornerRadius = UDim.new(0, radius) end
     return o
 end
+local function animate(o, time, goal, easing)
+    local tw = TweenService:Create(o, TweenInfo.new(time, easing or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
+    tw:Play()
+    return tw
+end
 local function label(parent, text, size, pos, textSize, color, bold)
     return make("TextLabel", parent, { Text = text, Size = size, Position = pos, TextSize = textSize, TextColor3 = color,
         Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham, BackgroundTransparency = 1,
         TextXAlignment = Enum.TextXAlignment.Left })
 end
 local function button(parent, text, size, pos, color, radius)
-    return make("TextButton", parent, { Text = text, Size = size, Position = pos, BackgroundColor3 = color,
-        TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 12, BorderSizePixel = 0 }, radius or 6)
+    local b = make("TextButton", parent, { Text = text, Size = size, Position = pos, BackgroundColor3 = color,
+        TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 12, BorderSizePixel = 0,
+        AutoButtonColor = false }, radius or 6)
+    if radius ~= 0 then -- hover and press fade (not for the black screen)
+        local function fade(v) animate(b, 0.12, { BackgroundTransparency = v }) end
+        b.MouseEnter:Connect(function() fade(0.15) end)
+        b.MouseLeave:Connect(function() fade(0) end)
+        b.MouseButton1Down:Connect(function() fade(0.35) end)
+        b.MouseButton1Up:Connect(function() fade(0.15) end)
+    end
+    return b
 end
 
 local root
@@ -175,7 +190,11 @@ local pages, tabs, page = {}, {}, nil
 local function show(name)
     for n, p in pairs(pages) do
         p.Visible = n == name
-        tabs[n].BackgroundColor3 = n == name and C.accent or C.panel
+        animate(tabs[n], 0.2, { BackgroundColor3 = n == name and C.accent or C.panel })
+        if n == name then
+            p.Position = UDim2.fromOffset(36, 94)
+            animate(p, 0.25, { Position = UDim2.fromOffset(12, 94) })
+        end
     end
 end
 local function tab(name, i)
@@ -200,10 +219,14 @@ local function action(name, desc, text, fn)
     b.MouseButton1Click:Connect(function() fn(b) end)
 end
 local function toggle(name, desc, get, set)
-    local b = button(row(name, desc), "", UDim2.fromOffset(52, 24), UDim2.new(1, -62, 0.5, -12), C.line, 12)
+    local b = button(row(name, desc), "", UDim2.fromOffset(42, 22), UDim2.new(1, -52, 0.5, -11), C.line, 11)
+    local dot = make("Frame", b, { Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(3, 3),
+        BackgroundColor3 = C.dim, BorderSizePixel = 0 }, 8)
     local function paint()
-        b.Text = get() and "ON" or "OFF"
-        b.BackgroundColor3 = get() and C.accent or C.line
+        local on = get()
+        animate(dot, 0.2, { Position = on and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3),
+            BackgroundColor3 = on and Color3.new(1, 1, 1) or C.dim }, Enum.EasingStyle.Back)
+        animate(b, 0.2, { BackgroundColor3 = on and C.accent or C.line })
     end
     b.MouseButton1Click:Connect(function() set(not get()); paint() end)
     paint()
@@ -258,7 +281,37 @@ end))
 local function toggleAfk() setUnloaded(not unloaded); paintAfk() end
 black.MouseButton1Click:Connect(toggleAfk)
 local openBtn = button(gui, "UI [L]", UDim2.fromOffset(80, 24), UDim2.new(1, -90, 1, -34), C.bg)
-local function toggleUi() frame.Visible = not frame.Visible end
+local scale = make("UIScale", frame, {})
+local open, closing = false, false
+local function popIn()
+    open, frame.Visible, scale.Scale = true, true, 0.7
+    animate(scale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+end
+local function popOut(done)
+    open = false
+    animate(scale, 0.18, { Scale = 0.7 }).Completed:Connect(done)
+end
+local function toggleUi()
+    if closing then return end
+    if open then
+        popOut(function() if not open then frame.Visible = false end end)
+    else
+        popIn()
+    end
+end
+popIn()
+
+-- "Script loaded" toast, slides in from the right
+local toast = make("Frame", gui, { Size = UDim2.fromOffset(310, 76), Position = UDim2.new(1, 330, 0.5, -10),
+    AnchorPoint = Vector2.new(1, 1), BackgroundColor3 = Color3.fromRGB(20, 20, 24) }, 8)
+make("UIStroke", toast, { Color = C.accent, Transparency = 0.5 })
+label(toast, "Script loaded", UDim2.new(1, -28, 0, 26), UDim2.fromOffset(14, 13), 18, C.accent, true)
+label(toast, "Press L or click UI to show/hide", UDim2.new(1, -28, 0, 18), UDim2.fromOffset(14, 43), 13, C.dim)
+animate(toast, 0.35, { Position = UDim2.new(1, -12, 0.5, -10) }, Enum.EasingStyle.Back)
+task.delay(6, function()
+    if not toast.Parent then return end
+    animate(toast, 0.3, { Position = UDim2.new(1, 330, 0.5, -10) }).Completed:Connect(function() toast:Destroy() end)
+end)
 openBtn.MouseButton1Click:Connect(toggleUi)
 track(UIS.InputBegan:Connect(function(input, processed)
     if input.KeyCode == Enum.KeyCode.L and not processed and not black.Visible then toggleUi()
@@ -291,4 +344,8 @@ local function killAll()
     genv.__PS2Cleanup = nil
 end
 genv.__PS2Cleanup = killAll
-close.MouseButton1Click:Connect(killAll)
+close.MouseButton1Click:Connect(function()
+    if closing then return end
+    closing = true
+    popOut(killAll)
+end)

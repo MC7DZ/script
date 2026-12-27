@@ -28,6 +28,16 @@ gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "LoaderUI", false, 2147483647
 gui.Parent = root
 genv.__LoaderGui = gui
 
+-- check auto pick first, so the menu never flashes when a script will launch directly
+local autoPick
+if cfg.auto then
+    local name = cfg.games[tostring(game.GameId)] or (game.GameId == 994732206 and "Blox Fruits")
+    for _, s in ipairs(SCRIPTS) do
+        if s.name == name then autoPick = s end
+    end
+end
+gui.Enabled = autoPick == nil
+
 local function make(class, parent, props)
     local o = Instance.new(class)
     for k, v in pairs(props) do o[k] = v end
@@ -92,9 +102,9 @@ end
 local function run(s)
     status.Text = "Loading " .. s.name .. "..."
     local source = getSource(s.file)
-    if not source then status.Text = "Not found locally or on GitHub: " .. s.file return end
+    if not source then gui.Enabled, status.Text = true, "Not found locally or on GitHub: " .. s.file return end
     local chunk, err = loadstring(source)
-    if not chunk then status.Text = "Error, see F9" warn(err) return end
+    if not chunk then gui.Enabled, status.Text = true, "Error, see F9" warn(err) return end
     cleanAll()
     gui.Enabled = false
     task.spawn(chunk)
@@ -156,11 +166,13 @@ for i, s in ipairs(SCRIPTS) do
     make("TextLabel", card, { Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 114),
         BackgroundTransparency = 1, Text = s.name, TextColor3 = white, Font = Enum.Font.GothamBold, TextSize = 13 })
     task.spawn(function()
-        local ok, info = pcall(function()
-            return game:GetService("MarketplaceService"):GetProductInfo(s.place)
+        -- game icons are looked up by universe ID, so get that from the place ID
+        local ok, data = pcall(function()
+            return HttpService:JSONDecode(game:HttpGet(
+                "https://apis.roblox.com/universes/v1/places/" .. s.place .. "/universe"))
         end)
-        if ok and info.IconImageAssetId and info.IconImageAssetId > 0 then
-            icon.Image = "rbxassetid://" .. info.IconImageAssetId
+        if ok and data.universeId then
+            icon.Image = "rbxthumb://type=GameIcon&id=" .. data.universeId .. "&w=150&h=150"
         else
             warn("[Loader] No logo for " .. s.name)
         end
@@ -188,9 +200,4 @@ end
 knob.MouseButton1Click:Connect(function() cfg.auto = not cfg.auto; paint(); save() end)
 paint()
 
-if cfg.auto then
-    local pick = cfg.games[tostring(game.GameId)] or (game.GameId == 994732206 and "Blox Fruits")
-    for _, s in ipairs(SCRIPTS) do
-        if s.name == pick then run(s) end
-    end
-end
+if autoPick then run(autoPick) end
